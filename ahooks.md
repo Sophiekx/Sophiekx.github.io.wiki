@@ -1,9 +1,12 @@
+ahooks：基于Ts、支持 SSR、无闭包问题、丰富的基础&高级 Hooks。求场生态当作高调
 feature：基于Ts、支持 SSR、无闭包问题、丰富的基础&高级 Hooks。求场生态当作高调
 
 ## API
+
 ```
 // request
-useRequest：异步数据管理的 Hooks，通过插件式组织代码。目前已有能力包括：自动请求/手动请求、轮询、防抖、节流、屏幕聚焦重新请求、错误重试、loading delay、SWR、缓存
+useRequest：异步数据管理的 Hooks，通过插件式组织代码。
+已有能力包括：自动请求/手动请求、轮询、防抖、节流、屏幕聚焦重新请求、错误重试、loading delay、SWR、缓存
 
  
 // Scene
@@ -15,7 +18,7 @@ useDynamicList：管理动态列表状态，并能生成唯一 key 的 Hook。
 useVirtualList：提供虚拟化列表能力的 Hook，用于解决展示海量数据渲染时首屏渲染缓慢和滚动卡顿问题。
 useHistoryTravel：管理状态历史变化记录，方便在历史记录中前进与后退。
 useNetwork：管理网络连接状态的 Hook。
-useSelections：管理网络连接状态的 Hook。
+useSelections：常见联动 Checkbox 逻辑封装，支持多选，单选，全选逻辑，还提供了是否选择，是否全选，是否半选的状态。
 useCountDown：用于管理倒计时的 Hook。
 useCounter：管理计数器的 Hook。
 useTextSelection：实时获取用户当前选取的文本内容及位置。
@@ -59,7 +62,7 @@ useRafInterval：用 requestAnimationFrame 模拟实现 setInterval，API 和 us
 useTimeout：可以处理 setTimeout 计时器函数的 Hook。
 useRafTimeout：用 requestAnimationFrame 模拟实现 setTimeout，API 和 useTimeout 保持一致，好处是可以在页面不渲染的时候不触发函数执行，比如页面隐藏或最小化等。
 useLockFn：用于给一个异步函数增加竞态锁，防止并发执行。
-useUpdate：useUpdate 会返回一个函数，调用该函数会强制组件重新渲染。
+useUpdate：返回一个函数，调用该函数会强制组件重新渲染。
 
 // Dom
 useEventListener：优雅的使用 addEventListener。
@@ -94,10 +97,586 @@ useReactive：提供一种数据响应式的操作体验，定义数据状态不
 // Dev
 useTrackedEffect：追踪是哪个依赖变化触发了 useEffect 的执行。
 useWhyDidYouUpdate：帮助开发者排查是哪个属性改变导致了组件的 rerender。
+
 ```
 
 
 ## Usage
 
+```
+🌰const { data, error, loading } = useRequest(service, options?, plugins?);
+{
+  manual?: boolean;
+
+  onBefore?: (params: TParams) => void;
+  onSuccess?: (data: TData, params: TParams) => void;
+  onError?: (e: Error, params: TParams) => void;
+  // formatResult?: (res: any) => TData;
+  onFinally?: (params: TParams, data?: TData, e?: Error) => void;
+
+  defaultParams?: TParams;
+
+  // refreshDeps
+  refreshDeps?: DependencyList;
+  refreshDepsAction?: () => void;
+
+  // loading delay
+  loadingDelay?: number;
+
+  // polling
+  pollingInterval?: number;
+  pollingWhenHidden?: boolean;
+  pollingErrorRetryCount?: number;
+
+  // refresh on window focus
+  refreshOnWindowFocus?: boolean;
+  focusTimespan?: number;
+
+  // debounce
+  debounceWait?: number;
+  debounceLeading?: boolean;
+  debounceTrailing?: boolean;
+  debounceMaxWait?: number;
+
+  // throttle
+  throttleWait?: number;
+  throttleLeading?: boolean;
+  throttleTrailing?: boolean;
+
+  // cache
+  cacheKey?: string;
+  cacheTime?: number;
+  staleTime?: number;
+  setCache?: (data: CachedData<TData, TParams>) => void;
+  getCache?: (params: TParams) => CachedData<TData, TParams> | undefined;
+
+  // retry
+  retryCount?: number;
+  retryInterval?: number;
+
+  // ready
+  ready?: boolean;
+
+  // [key: string]: any;
+}
+
+
+🌰const { search, tableProps, ... } = useAntdTable(service, options)
+AntdTableOptions extends PaginationOptions<TData, TParams> {
+  form?: AntdFormUtils;
+  defaultType?: 'simple' | 'advance';
+}
+
+
+🌰const { search, tableProps, paginationProps, ... } = useFusionTable(service, options)
+FusionTableOptions extends extends Omit<AntdTableOptions<TData, TParams>, 'form'> {
+  field?: Field;
+}
+
+
+🌰 const { data, loading, loadingMore, error?, noMore, loadMore, loadMoreAsync, reload, reloadAsync, cancel, mutate, } = useInfiniteScroll<TData extends Data>(
+  service: (currentData?: TData) => Promise<TData>,
+  {
+    target?: BasicTarget<Element | Document>;
+    isNoMore?: (data?: TData) => boolean;
+    threshold?: number;
+
+    manual?: boolean;
+    reloadDeps?: DependencyList;
+
+    onBefore?: () => void;
+    onSuccess?: (data: TData) => void;
+    onError?: (e: Error) => void;
+    onFinally?: (data?: TData, e?: Error) => void;
+    }
+);
+
+
+🌰 const {
+  ...,
+  pagination: {
+    current: number;
+    pageSize: number;
+    total: number;
+    totalPage: number;
+    onChange: (current: number, pageSize: number) => void;
+    changeCurrent: (current: number) => void;
+    changePageSize: (pageSize: number) => void;
+  }
+} = usePagination<TData extends Data, TParams extends Params>(
+  service: (...args: TParams) => Promise<TData>,
+  {
+    ...,
+    defaultPageSize?: number;
+    defaultCurrent?: number;
+    refreshDeps?: any[];
+  }
+);
+
+
+🌰 const result: Result = useDynamicList(initialList?: T[]);
+
+
+🌰 const [list, scrollTo] = useVirtualList<T>(
+  originalList: T[],
+  options: {
+    containerTarget: (() => Element) | Element | MutableRefObject<Element>,
+    wrapperTarget: (() => Element) | Element | MutableRefObject<Element>,
+    itemHeight: number | ((index: number, data: T) => number),
+    overscan?: number,
+  }
+);
+
+
+🌰 const {
+  value,
+  setValue,
+  backLength,
+  forwardLength,
+  go,
+  back,
+  forward
+} = useHistoryTravel<T>(initialValue?: T, maxLength: number = 0);
+
+
+🌰 const result: NetworkState = useNetwork();
+interface NetworkState {
+  online?: boolean;
+  since?: Date;
+  rtt?: number;
+  type?: string;
+  downlink?: number;
+  saveData?: boolean;
+  downlinkMax?: number;
+  effectiveType?: string;
+}
+
+
+🌰 const result: Result = useSelections<T>(items: T[], options?: Options<T>);
+interface Options<T> {
+  defaultSelected?: T[];
+  itemKey?: string | ((item: T) => Key);
+}
+
+
+🌰 const [countdown, formattedRes] = useCountDown(
+  {
+    leftTime,
+    targetDate,
+    interval,
+    onEnd
+  }
+);
+interface FormattedRes {
+  days: number;
+  hours: number;
+  minutes: number;
+  seconds: number;
+  milliseconds: number;
+}
+
+
+🌰const [current, {
+  inc,
+  dec,
+  set,
+  reset
+}] = useCounter(initialValue, { min, max });
+
+
+🌰const state = useTextSelection(target?);
+State: {
+  text: string;
+  top: NaN,
+  left: NaN,
+  bottom: NaN,
+  right: NaN,
+  height: NaN,
+  width: NaN,
+}
+
+
+🌰useWebSocket(socketUrl: string, options?: Options): Result;
+interface Result {
+  latestMessage?: WebSocketEventMap['message'];
+  sendMessage: WebSocket['send'];
+  disconnect: () => void;
+  connect: () => void;
+  readyState: ReadyState;
+  webSocketIns?: WebSocket;
+}
+
+
+🌰useMount(fn: () => void);
+
+
+🌰useUnmount(fn: () => void);
+
+
+🌰const unmountRef: { current: boolean } = useUnmountedRef();
+
+
+🌰const [state, setState] = useSetState<T>(initialState);
+
+
+🌰const [state, { toggle, set, setTrue, setFalse }] = useBoolean(
+  defaultValue?: boolean,
+);
+
+
+🌰const [state, { toggle, set, setLeft, setRight }] = useToggle<T, U>(defaultValue: T, reverseValue: U);
+
+
+🌰const [state, setState] = useUrlState(initialState, options);
+
+
+🌰const [state, setState]: [State, SetState] = useCookieState(
+  cookieKey: string,
+  options?: Options,
+);
+type State = string | undefined;
+type SetState = (
+  newValue?: State | ((prevState?: State) => State),
+  options?: Cookies.CookieAttributes,
+) => void;
+
+
+🌰const [state, setState] = useLocalStorageState<T>(
+  key: string,
+  options: Options<T>
+): [T?, (value?: SetState<T>) => void];
+type SetState<S> = S | ((prevState?: S) => S);
+interface Options<T> {
+  defaultValue?: T | (() => T);
+  serializer?: (value: T) => string;
+  deserializer?: (value: string) => T;
+  onError?: (error: unknown) => void;
+}
+
+
+🌰useSessionStorageState 同 useLocalStorageState
+
+
+🌰const debouncedValue = useDebounce(
+  value: any,
+  options?: Options
+);
+
+
+🌰const throttledValue = useThrottle(
+  value: any,
+  options?: Options
+);
+
+
+🌰const [
+  map,
+  {
+    set,
+    setAll,
+    remove,
+    reset,
+    get
+  }
+] = useMap<K, V>(initialValue);
+
+
+🌰const [
+  set,
+  {
+    add,
+    remove,
+    reset
+  }
+] = useSet<K>(initialValue);
+
+
+🌰const previousState: T = usePrevious<T>(
+  state: T,
+  shouldUpdate?: (prev: T | undefined, next: T) => boolean
+);
+
+
+🌰useRafState：与 `React.useState` 一致
+
+
+🌰const [state, setState] = useSafeState(initialState);
+
+
+🌰const [state, setState, getState] = useGetState<S>(initialState)
+
+
+🌰const [state, setState, resetState] = useResetState<S>(
+  initialState: S | (() => S),
+): [S, Dispatch<SetStateAction<S>>, () => void]
+
+
+🌰useUpdateEffect(
+  effect: React.EffectCallback,
+  deps?: React.DependencyList,
+)
+
+
+🌰useUpdateLayoutEffect(
+  effect: React.EffectCallback,
+  deps?: React.DependencyList,
+)
+
+
+🌰function useAsyncEffect(
+  effect: () => AsyncGenerator | Promise,
+  deps: DependencyList
+);
+
+
+🌰useDebounceEffect(
+  effect: EffectCallback,
+  deps?: DependencyList,
+  options?: Options
+);
+
+
+🌰const {
+  run,
+  cancel,
+  flush
+} = useDebounceFn(
+  fn: (...args: any[]) => any,
+  options?: Options
+);
+
+
+🌰const {
+  run,
+  cancel,
+  flush
+} = useThrottleFn(
+  fn: (...args: any[]) => any,
+  options?: Options
+);
+
+
+🌰useThrottleEffect(
+  effect: EffectCallback,
+  deps?: DependencyList,
+  options?: Options
+);
+
+
+🌰useDeepCompareEffect(
+  effect: React.EffectCallback,
+  deps: React.DependencyList
+);
+
+
+🌰useDeepCompareLayoutEffect(
+  effect: React.EffectCallback,
+  deps: React.DependencyList
+);
+
+
+🌰useInterval(
+  fn: () => void,
+  delay?: number | undefined,
+  options?: Options
+): fn: () => void;
+
+
+🌰useRafInterval(
+  fn: () => void,
+  delay?: number | undefined,
+  options?: Options
+): fn: () => void;
+
+
+🌰useTimeout(
+  fn: () => void,
+  delay?: number | undefined
+): fn: () => void;
+
+
+🌰useRafTimeout(
+  fn: () => void,
+  delay?: number | undefined,
+): fn: () => void;
+
+
+function useLockFn<P extends any[] = any[], V = any>(
+  fn: (...args: P) => Promise<V>
+): fn: (...args: P) => Promise<V | undefined>;
+
+
+🌰const update = useUpdate();
+
+ 
+useEventListener(
+  eventName: string,
+  handler: (ev: Event) => void,
+  options?: Options,
+);
+
+
+useClickAway<T extends Event = Event>(
+  onClickAway: (event: T) => void,
+  target: Target | Target[],
+  eventName?: DocumentEventKey | DocumentEventKey[]
+);
+
+
+🌰const documentVisibility = useDocumentVisibility();
+
+
+useDrag<T>(
+  data: any,
+  target: (() => Element) | Element | MutableRefObject<Element>,
+  options?: DragOptions
+);
+useDrop<T>(
+  target: (() => Element) | Element | MutableRefObject<Element>,
+  options?: DropOptions
+);
+
+
+🌰const [value, { onChange, reset }] = useEventTarget<T, U>(Options<T, U>);
+
+
+🌰const status = useExternal(path: string, options?: Options);
+
+
+🌰useTitle(title: string, options?: Options);
+
+
+🌰useFavicon(href: string);
+
+
+🌰const [isFullscreen, {
+  enterFullscreen,
+  exitFullscreen,
+  toggleFullscreen,
+  isEnabled,
+}] = useFullScreen(
+  target,
+  options?: Options
+);
+
+
+🌰const isHovering = useHover(
+  target,
+  {
+   onEnter,
+   onLeave,
+   onChange
+  }
+);
+
+
+🌰useMutationObserver(
+  callback: MutationCallback,
+  target: Target,
+  options?: MutationObserverInit,
+);
+
+
+🌰const [inViewport, ratio] = useInViewport(
+  target: Target | Target[],
+  options?: Options
+);
+
+
+🌰useKeyPress(
+  keyFilter: KeyFilter,
+  eventHandler: (event: KeyboardEvent, key: KeyType) => void,
+  options?: Options
+);
+
+
+🌰useLongPress(
+  onLongPress: (event: MouseEvent | TouchEvent) => void,
+  target: Target,
+  options: {
+    delay?: number;
+    moveThreshold?: { x?: number; y?: number };
+    onClick?: (event: MouseEvent | TouchEvent) => void;
+    onLongPressEnd?: (event: MouseEvent | TouchEvent) => void;
+  }
+);
+
+
+🌰const state: {
+  screenX: number,
+  screenY: number,
+  clientX: number,
+  clientY: number,
+  pageX: number,
+  pageY: number,
+  elementX: number,
+  elementY: number,
+  elementH: number,
+  elementW: number,
+  elementPosX: number,
+  elementPosY: number,
+} = useMouse(target?: Target);
+
+
+🌰function useResponsive(): ResponsiveInfo;
+interface ResponsiveConfig {
+  [key: string]: number;
+}
+interface ResponsiveInfo {
+  [key: string]: boolean;
+}
+function configResponsive(config: ResponsiveConfig): void;
+
+
+🌰const position = useScroll(target, shouldUpdate);
+
+
+🌰const size = useSize(target);
+
+
+🌰const isFocusWithin = useFocusWithin(
+  target,
+  {
+   onFocus,
+   onBlur,
+   onChange
+  }
+);
+
+ 
+🌰const [state, setState] = useControllableValue(props: Record<string, any>, options?: Options);
+
+
+🌰useCreation(factory: () => T, deps: any[]): T;
+
+
+🌰const result: Result = useEventEmitter<T>();
+
+
+🌰useIsomorphicLayoutEffect：For SSR，同 useLayoutEffect
+
+
+🌰const latestValueRef = useLatest<T>(value: T): MutableRefObject<T>;
+
+
+🌰const memoizedFn = useMemoizedFn<T>(fn: T): T;
+
+
+🌰const state = useReactive(initialState: Record<string, any>);
+
+ 
+🌰useTrackedEffect(
+  effect: (changes: [], previousDeps: [], currentDeps: []) => (void | (() => void | undefined)),
+  deps?: deps,
+)
+
+
+🌰useWhyDidYouUpdate(componentName: string, props: IProps): void;
+打开控制台，可以看到改变的属性。
+
+```
+
 
 ## 原理
+
+
