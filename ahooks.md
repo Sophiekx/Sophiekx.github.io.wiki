@@ -677,5 +677,950 @@ function configResponsive(config: ResponsiveConfig): void;
 
 
 ## 原理
+### useRequest
+```
+useRequest (加载内外插件)=> useRequestImplement => useLatest(service)+useUpdate(/*内部更新时通知外部*/)+ new Fetch => User API + 内置插件机制
+判断是否是浏览器环境： !!(typeof window !== 'undefined' && window.document && window.document.createElement);
+判断页面是否可见： 浏览器环境 && document.visibilityState !== 'hidden';
+判断页面是否在线： 浏览器环境 && navigator.onLine;
+页面聚焦后的执行逻辑：
+  window.addEventListener('visibilitychange', myLoginc, false);
+  window.addEventListener('focus', myLoginc, false);
+页面重新可见后的执行逻辑：window.addEventListener('visibilitychange', myLoginc, false);
+```
+
+### useCountdown
+```
+  const { leftTime, targetDate, interval = 1000, onEnd } = options || {};
+  const memoLeftTime = useMemo<TDate>(() => {
+    return isNumber(leftTime) && leftTime > 0 ? Date.now() + leftTime : undefined;
+  }, [leftTime]);
+  const target = 'leftTime' in options ? memoLeftTime : targetDate;
+  const [timeLeft, setTimeLeft] = useState(() => calcLeft(target));
+  const onEndRef = useLatest(onEnd);
+  useEffect(() => {
+    if (!target) return setTimeLeft(0);
+    setTimeLeft(calcLeft(target));
+    const timer = setInterval(() => {
+      const targetLeft = calcLeft(target);
+      setTimeLeft(targetLeft);
+      if (targetLeft === 0) {
+        clearInterval(timer);
+        onEndRef.current?.();
+      }
+    }, interval);
+    return () => clearInterval(timer);
+  }, [target, interval]);
+  const formattedRes = useMemo(() => parseMs(timeLeft), [timeLeft]);
+  return [timeLeft, formattedRes] as const;
+```
+
+### useCounter
+```
+  const { min, max } = options;
+  const [current, setCurrent] = useState(() => {
+    return getTargetValue(initialValue, { min, max, });
+  });
+  const setValue = (value: ValueParam) => {
+    setCurrent((c) => {
+      const target = isNumber(value) ? value : value(c);
+      return getTargetValue(target, { max, min, });
+    });
+  };
+  const inc = (delta: number = 1) => {
+    setValue((c) => c + delta);
+  };
+  const dec = (delta: number = 1) => {
+    setValue((c) => c - delta);
+  };
+  const set = (value: ValueParam) => {
+    setValue(value);
+  };
+  const reset = () => {
+    setValue(initialValue);
+  };
+  return [
+    current,
+    {
+      inc: useMemoizedFn(inc),
+      dec: useMemoizedFn(dec),
+      set: useMemoizedFn(set),
+      reset: useMemoizedFn(reset),
+    },
+  ] as const;
+```
+
+### useDebounceEffect
+```
+  const [flag, setFlag] = useState({});
+  const { run } = useDebounceFn(() => {
+    setFlag({});
+  }, options);
+  useEffect(() => {
+    return run();
+  }, deps);
+  useUpdateEffect(effect, [flag]);
+```
+
+### useDocumentVisibility
+```
+  const [documentVisibility, setDocumentVisibility] = useState(getVisibility);
+  useEventListener(
+    'visibilitychange',
+    () => { setDocumentVisibility(getVisibility()); },
+    { target: () => document, },
+  );
+  return documentVisibility;
+const getVisibility = () => {
+  if (!isBrowser)return 'visible';
+  return document.visibilityState;
+};
+```
+
+### useDrag & useDrop TODO
 
 
+### useDynamicList TODO
+
+### useEventEmitter🌺
+```
+  const ref = useRef<EventEmitter<T>>();
+  if (!ref.current) {
+    ref.current = new EventEmitter();
+  }
+  return ref.current;
+----------------------------
+class EventEmitter<T> {
+  private subscriptions = new Set<Subscription<T>>();
+  emit = (val: T) => {
+    for (const subscription of this.subscriptions) {
+      subscription(val);
+    }
+  };
+  useSubscription = (callback: Subscription<T>) => {
+    const callbackRef = useRef<Subscription<T>>();
+    callbackRef.current = callback;
+    useEffect(() => {
+      function subscription(val: T) {
+        if (callbackRef.current) {
+          callbackRef.current(val);
+        }
+      }
+      this.subscriptions.add(subscription);
+      return () => {
+        this.subscriptions.delete(subscription);
+      };
+    }, []);
+  };
+}
+```
+
+### useEventListener
+```
+  const { enable = true } = options;
+  const handlerRef = useLatest(handler);
+  useEffectWithTarget(
+    () => {
+      if (!enable) return;
+      const targetElement = getTargetElement(options.target, window);
+      if (!targetElement?.addEventListener) return;
+      const eventListener = (event: Event) => {
+        return handlerRef.current(event);
+      };
+      targetElement.addEventListener(eventName, eventListener, {
+        capture: options.capture, once: options.once, passive: options.passive,
+      });
+      return () => {
+        targetElement.removeEventListener(eventName, eventListener, {
+          capture: options.capture,
+        });
+      };
+    },
+    [eventName, options.capture, options.once, options.passive, enable],
+    options.target,
+  );
+```
+
+### useEventTarget
+```
+  const { initialValue, transformer } = options || {};
+  const [value, setValue] = useState(initialValue);
+  const transformerRef = useLatest(transformer);
+  const reset = useCallback(() => setValue(initialValue), []);
+  const onChange = useCallback((e: EventTarget<U>) => {
+    const _value = e.target.value;
+    if (isFunction(transformerRef.current)) {
+      return setValue(transformerRef.current(_value));
+    }
+    return setValue(_value as unknown as T);
+  }, []);
+  return [
+    value,
+    { onChange, reset },
+  ] as const;
+```
+
+### useExternal
+
+### useFavicon
+```
+  useEffect(() => {
+    if (!href) return;
+    const cutUrl = href.split('.');
+    const imgSuffix = cutUrl[cutUrl.length - 1].toLocaleUpperCase() as ImgTypes;
+    const link: HTMLLinkElement =
+      document.querySelector("link[rel*='icon']") || document.createElement('link');
+    link.type = ImgTypeMap[imgSuffix];
+    link.href = href;
+    link.rel = 'shortcut icon';
+    document.getElementsByTagName('head')[0].appendChild(link);
+  }, [href]);
+```
+
+### useFocusWithin
+```
+  const [isFocusWithin, setIsFocusWithin] = useState(false);
+  const { onFocus, onBlur, onChange } = options || {};
+  useEventListener(
+    'focusin',
+    (e: FocusEvent) => {
+      if (!isFocusWithin) {
+        onFocus?.(e);
+        onChange?.(true);
+        setIsFocusWithin(true);
+      }
+    },
+    {
+      target,
+    },
+  );
+  useEventListener(
+    'focusout',
+    (e: FocusEvent) => {
+      if (isFocusWithin && !(e.currentTarget as Element)?.contains?.(e.relatedTarget as Element)) {
+        onBlur?.(e);
+        onChange?.(false);
+        setIsFocusWithin(false);
+      }
+    },
+    {
+      target,
+    },
+  );
+  return isFocusWithin;
+```
+
+### useFullscreen
+
+### useFusionTable TODO
+
+### useGetState
+```
+  const [state, setState] = useState(initialState);
+  const stateRef = useLatest(state);
+  const getState = useCallback(() => stateRef.current, []);
+  return [state, setState, getState];
+```
+
+### useHistoryTravel
+
+### useHover
+```
+  const { onEnter, onLeave, onChange } = options || {};
+  const [state, { setTrue, setFalse }] = useBoolean(false);
+  useEventListener(
+    'mouseenter',
+    () => {
+      onEnter?.();
+      setTrue();
+      onChange?.(true);
+    },
+    { target, },
+  );
+  useEventListener(
+    'mouseleave',
+    () => {
+      onLeave?.();
+      setFalse();
+      onChange?.(false);
+    },
+    { target, },
+  );
+  return state;
+```
+
+### useInfiniteScroll🌺
+```
+...
+if (scrollHeight <= scrollTop + clientHeight + threshold) loadMore();
+...
+```
+
+### useInterval
+```
+  const timerCallback = useMemoizedFn(fn);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const clear = useCallback(() => {
+    if (timerRef.current) clearInterval(timerRef.current);
+  }, []);
+  useEffect(() => {
+    if (!isNumber(delay) || delay < 0) return;
+    if (options.immediate) timerCallback();
+    timerRef.current = setInterval(timerCallback, delay);
+    return clear;
+  }, [delay, options.immediate]);
+  return clear;
+```
+
+### useInViewport🌺
+```
+const observer = new IntersectionObserver()
+observer.observe(el)
+observer.disconnect()
+isIntersecting: 一个布尔值,表示目标元素当前是否与根元素交叉。
+intersectionRatio:目标元素的可见比例,即intersectionRect占boundingClientRect的比例,完全可见时为1,完全不可见时小于1
+```
+
+### useLocalStorageState
+
+### useLongPress TODO
+
+### useMap
+
+### useMouse
+
+### useNetwork
+```
+window.addEventListener('online', onOnline);
+window.addEventListener('offline', onOnline);
+navigator.connection.addEventListener('change', onConnectionChange);
+------------------------------------------------------------------
+function getConnectionProperty(): NetworkState {
+  const c = getConnection();
+  if (!c) return {};
+  return {
+    rtt: c.rtt,
+    type: c.type,
+    saveData: c.saveData,
+    downlink: c.downlink,
+    downlinkMax: c.downlinkMax,
+    effectiveType: c.effectiveType,
+  };
+}
+```
+
+### usePagination TODO
+
+### useRafInterval
+```
+  const handle: Handle = {
+    id: 0,
+  };
+  const loop = () => {
+    const current = Date.now();
+    if (current - start >= delay) {
+      callback();
+      start = Date.now();
+    }
+    handle.id = requestAnimationFrame(loop);
+  };
+  handle.id = requestAnimationFrame(loop);
+```
+
+### useRafState
+```
+  const ref = useRef(0);
+  const [state, setState] = useState(initialState);
+  const setRafState = useCallback((value: S | ((prevState: S) => S)) => {
+    cancelAnimationFrame(ref.current);
+    ref.current = requestAnimationFrame(() => {
+      setState(value);
+    });
+  }, []);
+  useUnmount(() => {
+    cancelAnimationFrame(ref.current);
+  });
+  return [state, setRafState] as const;
+...
+cancelAnimationFrame(handle.id);
+```
+
+### useRafTimeout
+```
+  const handle: Handle = {
+    id: 0,
+  };
+  const startTime = new Date().getTime();
+  const loop = () => {
+    const current = new Date().getTime();
+    if (current - startTime >= delay) {
+      callback();
+    } else {
+      handle.id = requestAnimationFrame(loop);
+    }
+  };
+  handle.id = requestAnimationFrame(loop);
+```
+
+### useResetState
+```
+  const [state, setState] = useState(initialState);
+  const resetState = useMemoizedFn(() => {
+    setState(initialState);
+  });
+  return [state, setState, resetState];
+```
+
+### useSelections TODO
+
+### useSessionStorageState
+
+### useSet
+```
+  const getInitValue = () => new Set(initialValue);
+  const [set, setSet] = useState<Set<K>>(getInitValue);
+  const add = (key: K) => {
+    if (set.has(key)) return;
+    setSet((prevSet) => {
+      const temp = new Set(prevSet);
+      temp.add(key);
+      return temp;
+    });
+  };
+  const remove = (key: K) => {
+    if (!set.has(key)) return;
+    setSet((prevSet) => {
+      const temp = new Set(prevSet);
+      temp.delete(key);
+      return temp;
+    });
+  };
+  const reset = () => setSet(getInitValue());
+  return [
+    set,
+    {
+      add: useMemoizedFn(add),
+      remove: useMemoizedFn(remove),
+      reset: useMemoizedFn(reset),
+    },
+  ] as const;
+```
+
+### useTextSelection🌺🌺
+```
+el.addEventListener('mouseup', mouseupHandler);
+document.addEventListener('mousedown', mousedownHandler);
+...
+const text = window.getSelection()?.toString();
+...
+window.getSelection().removeAllRanges();
+---------------------------------------------------------------
+function getRectFromSelection(selection: Selection | null): Rect {
+  if (!selection) return initRect;
+  if (selection.rangeCount < 1) return initRect;
+  const range = selection.getRangeAt(0);
+  const { height, width, top, left, right, bottom } = range.getBoundingClientRect();
+  return { height, width, top, left, right, bottom, };
+}
+```
+
+### useThrottle🌺🌺🌺
+```
+  const [throttled, setThrottled] = useState(value);
+  const { run } = useThrottleFn(() => {
+    setThrottled(value);
+  }, options);
+  useEffect(() => {
+    run();
+  }, [value]);
+  return throttled;
+```
+
+### useThrottleEffect🌺🌺🌺
+```
+  const [flag, setFlag] = useState({});
+  const { run } = useThrottleFn(() => {
+    setFlag({});
+  }, options);
+  useEffect(() => {
+    return run();
+  }, deps);
+  useUpdateEffect(effect, [flag]);
+```
+
+### useThrottleFn
+```
+  const fnRef = useLatest(fn);
+  const wait = options?.wait ?? 1000;
+  const throttled = useMemo(
+    () =>
+      throttle(
+        (...args: Parameters<T>): ReturnType<T> => {
+          return fnRef.current(...args);
+        },
+        wait,
+        options,
+      ),
+    [],
+  );
+  useUnmount(() => {
+    throttled.cancel();
+  });
+  return {
+    run: throttled,
+    cancel: throttled.cancel,
+    flush: throttled.flush,
+  };
+```
+
+### useTitle
+
+### useToggle
+```
+  const [state, setState] = useState<D | R>(defaultValue);
+  const actions = useMemo(() => {
+    const reverseValueOrigin = (reverseValue === undefined ? !defaultValue : reverseValue) as D | R;
+    const toggle = () => setState((s) => (s === defaultValue ? reverseValueOrigin : defaultValue));
+    const set = (value: D | R) => setState(value);
+    const setLeft = () => setState(defaultValue);
+    const setRight = () => setState(reverseValueOrigin);
+    return { toggle, set, setLeft, setRight, };
+  }, []);
+
+  return [state, actions];
+```
+
+### useTrackedEffect
+```
+  const previousDepsRef = useRef<T>();
+  useEffect(() => {
+    const changes = diffTwoDeps(previousDepsRef.current, deps);
+    const previousDeps = previousDepsRef.current;
+    previousDepsRef.current = deps;
+    return effect(changes, previousDeps, deps);
+  }, deps);
+```
+
+### useVirtualList TODO
+
+### useWebSocket🌺🌺🌺
+
+### useWhyDidYouUpdate
+```
+  const prevProps = useRef<IProps>({});
+  useEffect(() => {
+    if (prevProps.current) {
+      const allKeys = Object.keys({ ...prevProps.current, ...props });
+      const changedProps: IProps = {};
+      allKeys.forEach((key) => {
+        if (!Object.is(prevProps.current[key], props[key])) {
+          changedProps[key] = {
+            from: prevProps.current[key],
+            to: props[key],
+          };
+        }
+      });
+      if (Object.keys(changedProps).length) console.log('[why-did-you-update]', componentName, changedProps);
+    }
+    prevProps.current = props;
+  });
+```
+
+### useMount
+```
+useEffect(() => {
+  fn?.();
+}, []);
+```
+
+### useUnmount
+```
+const fnRef = useLatest(fn);
+useEffect(
+  () => () => {
+    fnRef.current();
+  },
+  [],
+);
+```
+
+### useSetState
+```
+const [state, setState] = useState<S>(initialState);
+const setMergeState = useCallback((patch) => {
+  setState((prevState) => {
+    const newState = isFunction(patch) ? patch(prevState) : patch;
+    return newState ? { ...prevState, ...newState } : prevState;
+  });
+}, []);
+return [state, setMergeState];
+```
+
+### useDebounce  ？？🌟🌟
+```
+  const [debounced, setDebounced] = useState(value);
+  const { run } = useDebounceFn(() => {
+    setDebounced(value);
+  }, options);
+  useEffect(() => {
+    run();
+  }, [value]);
+  return debounced;
+```
+
+### usePrevious：usePrevious(state, shouldUpdate)
+```
+const prevRef = useRef<T>();
+const curRef = useRef<T>();
+if (shouldUpdate(curRef.current, state)) {
+  prevRef.current = curRef.current;
+  curRef.current = state;
+}
+return prevRef.current;
+```
+
+### useUnmountedRef
+```
+  const unmountedRef = useRef(false);
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+    };
+  }, []);
+  return unmountedRef;
+```
+
+### useSafeState
+```
+  const unmountedRef = useUnmountedRef();
+  const [state, setState] = useState(initialState);
+  const setCurrentState = useCallback((currentState) => {
+    if (unmountedRef.current) return;/** if component is unmounted, stop update */
+    setState(currentState);
+  }, []);
+  return [state, setCurrentState] as const;
+```
+
+### useGetState
+```
+  const [state, setState] = useState(initialState);
+  const stateRef = useLatest(state);
+  const getState = useCallback(() => stateRef.current, []);
+  return [state, setState, getState];
+```
+
+### useUpdateEffect
+```
+    const isMounted = useRef(false);
+    hook(() => {
+      return () => {
+        isMounted.current = false;
+      };
+    }, []);
+    hook(() => {
+      if (!isMounted.current) {
+        isMounted.current = true;
+      } else {
+        return effect();
+      }
+    }, deps);
+```
+
+### useAsyncEffect
+```
+    const e = effect();
+    let cancelled = false;
+    async function execute() {
+      if (isAsyncGenerator(e)) {
+        while (true) {
+          const result = await e.next();
+          if (result.done || cancelled) {
+            break;
+          }
+        }
+      } else {
+        await e;
+      }
+    }
+    execute();
+    return () => {
+      cancelled = true;
+    };
+```
+
+### useInterval
+```
+  const timerCallback = useMemoizedFn(fn);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const clear = useCallback(() => {
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+    }
+  }, []);
+  useEffect(() => {
+    if (!isNumber(delay) || delay < 0) {
+      return;
+    }
+    if (options.immediate) {
+      timerCallback();
+    }
+    timerRef.current = setInterval(timerCallback, delay);
+    return clear;
+  }, [delay, options.immediate]);
+  return clear;
+```
+
+### useTimeout
+```
+  const timerCallback = useMemoizedFn(fn);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clear = useCallback(() => {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+    }
+  }, []);
+  useEffect(() => {
+    if (!isNumber(delay) || delay < 0) {
+      return;
+    }
+    timerRef.current = setTimeout(timerCallback, delay);
+    return clear;
+  }, [delay]);
+
+  return clear;
+```
+
+### useLockFn
+```
+  const lockRef = useRef(false);
+  return useCallback(
+    async (...args: P) => {
+      if (lockRef.current) return;
+      lockRef.current = true;
+      try {
+        const ret = await fn(...args);
+        return ret;
+      } catch (e) {
+        throw e;
+      } finally {
+        lockRef.current = false;
+      }
+    },
+    [fn],
+  );
+```
+
+### useUpdate 🌺
+```
+  const [, setState] = useState({});
+  return useCallback(() => setState({}), []);
+```
+
+### useScroll 🌺🌺
+```
+  const [position, setPosition] = useRafState<Position>();
+  const shouldUpdateRef = useLatest(shouldUpdate);
+  useEffectWithTarget(
+    () => {
+      const el = getTargetElement(target, document);
+      if (!el) return;
+      const updatePosition = () => {
+        let newPosition: Position;
+        if (el === document) {
+          if (document.scrollingElement) {
+            newPosition = { left: document.scrollingElement.scrollLeft, top: document.scrollingElement.scrollTop };
+          } else {
+            newPosition = {
+              left: Math.max(
+                window.pageXOffset,
+                document.documentElement.scrollLeft,
+                document.body.scrollLeft,
+              ),
+              top: Math.max(
+                window.pageYOffset,
+                document.documentElement.scrollTop,
+                document.body.scrollTop,
+              ),
+            };
+          }
+        } else {
+          newPosition = {
+            left: (el as Element).scrollLeft,
+            top: (el as Element).scrollTop,
+          };
+        }
+        if (shouldUpdateRef.current(newPosition)) setPosition(newPosition);
+      };
+      updatePosition();
+      el.addEventListener('scroll', updatePosition);
+      return () => {
+        el.removeEventListener('scroll', updatePosition);
+      };
+    },
+    [],
+    target,
+  );
+  return position;
+```
+
+### useRafState
+```
+  const ref = useRef(0);
+  const [state, setState] = useState(initialState);
+  const setRafState = useCallback((value: S | ((prevState: S) => S)) => {
+    cancelAnimationFrame(ref.current);
+    ref.current = requestAnimationFrame(() => {
+      setState(value);
+    });
+  }, []);
+  useUnmount(() => {
+    cancelAnimationFrame(ref.current);
+  });
+  return [state, setRafState] as const;
+```
+
+### useSize
+```
+  const [state, setState] = useRafState<Size | undefined>(
+    () => {
+      const el = getTargetElement(target);
+      return el ? { width: el.clientWidth, height: el.clientHeight } : undefined
+    },
+  );
+
+  useIsomorphicLayoutEffectWithTarget(
+    () => {
+      const el = getTargetElement(target);
+      if (!el) return;
+      const resizeObserver = new ResizeObserver((entries) => {
+        entries.forEach((entry) => {
+          const { clientWidth, clientHeight } = entry.target;
+          setState({ width: clientWidth, height: clientHeight });
+        });
+      });
+      resizeObserver.observe(el);
+      return () => {
+        resizeObserver.disconnect();
+      };
+    },
+    [],
+    target,
+  );
+
+  return state;
+```
+
+### useControllableValue
+```
+  const {defaultValue,defaultValuePropName = 'defaultValue',valuePropName = 'value',trigger = 'onChange'} = options;
+  const value = props[valuePropName] as T;
+  const isControlled = props.hasOwnProperty(valuePropName);
+  const initialValue = useMemo(() => {
+    if (isControlled) return value;
+    if (props.hasOwnProperty(defaultValuePropName)) return props[defaultValuePropName];
+    return defaultValue;
+  }, []);
+  const stateRef = useRef(initialValue);
+  if (isControlled) stateRef.current = value;
+  const update = useUpdate();
+  function setState(v: SetStateAction<T>, ...args: any[]) {
+    const r = isFunction(v) ? v(stateRef.current) : v;
+    if (!isControlled) {
+      stateRef.current = r;
+      update();
+    }
+    if (props[trigger]) {
+      props[trigger](r, ...args);
+    }
+  }
+  return [stateRef.current, useMemoizedFn(setState)] as const;
+```
+
+### useCreation
+```
+  const { current } = useRef({
+    deps,
+    obj: undefined as undefined | T,
+    initialized: false,
+  });
+  if (current.initialized === false || !depsAreSame(current.deps, deps)) {
+    current.deps = deps;
+    current.obj = factory();
+    current.initialized = true;
+  }
+  return current.obj as T;
+```
+
+### useLatest
+```
+const ref = useRef(value);
+ref.current = value;
+```
+
+### useMemoizedFn🌺🌺🌺
+```
+  const fnRef = useRef<T>(fn);
+  fnRef.current = useMemo<T>(() => fn, [fn]);🌺🌺
+  const memoizedFn = useRef<PickFunction<T>>();
+  if (!memoizedFn.current) {
+    memoizedFn.current = function (this, ...args) {
+      return fnRef.current.apply(this, args);
+    };
+  }
+  return memoizedFn.current as T;
+```
+
+### useReactive🌺🌺
+```
+  const update = useUpdate();
+  const stateRef = useRef<S>(initialState);
+  const state = useCreation(() => {
+    return observer(stateRef.current, () => {
+      update();
+    });
+  }, []);
+  return state;
+----------------------------
+
+function observer<T extends Record<string, any>>(initialVal: T, cb: () => void): T {
+  const existingProxy = proxyMap.get(initialVal);
+  if (existingProxy) return existingProxy;
+  if (rawMap.has(initialVal)) return initialVal;
+  const proxy = new Proxy<T>(initialVal, {
+    get(target, key, receiver) {
+      const res = Reflect.get(target, key, receiver);
+      const descriptor = Reflect.getOwnPropertyDescriptor(target, key);
+      if (!descriptor?.configurable && !descriptor?.writable)  return res;
+      return isPlainObject(res) || Array.isArray(res) ? observer(res, cb) : res;
+    },
+    set(target, key, val) {
+      const ret = Reflect.set(target, key, val);
+      cb();
+      return ret;
+    },
+    deleteProperty(target, key) {
+      const ret = Reflect.deleteProperty(target, key);
+      cb();
+      return ret;
+    },
+  });
+  proxyMap.set(initialVal, proxy);
+  rawMap.set(proxy, initialVal);
+  return proxy;
+}
+```
+
+## Others
+### ResizeObserver
+```
+1. new ResizeObserver() 2.ins.observe(el) 3.ins.disconnect()
+const resizeObserver = new ResizeObserver((entries) => {
+    entries.forEach((entry) => {
+      const { clientWidth, clientHeight } = entry.target;
+      ...
+    });
+});
+resizeObserver.observe(el);
+resizeObserver.disconnect();
+```
